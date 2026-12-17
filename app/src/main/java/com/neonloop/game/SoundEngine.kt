@@ -1,4 +1,3 @@
-```kotlin
 package com.neonloop.game
 
 import android.media.AudioAttributes
@@ -335,4 +334,3 @@ class SoundEngine {
         }
     }
 }
-```
