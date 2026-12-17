@@ -1,3 +1,4 @@
+```kotlin
 package com.neonloop.game
 
 import android.app.Activity
@@ -5,6 +6,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -37,40 +39,72 @@ data class LoopTheme(
     val connectedLine: Int,
     val solvedLine: Int,
     val idleCore: Int,
-    val accentHex: String
+    val ambientColor: Int,
+    val accentHex: String,
+    val isLight: Boolean = false,
+    val snowFall: Boolean = false,
+    val hasAurora: Boolean = false
 )
 
 object Themes {
     val ALL = listOf(
         LoopTheme(
-            name = "فضاء عميق",
-            bgTop = Color.parseColor("#16234D"),
-            bgBottom = Color.parseColor("#050814"),
+            name = "فضاء",
+            bgTop = Color.parseColor("#1D2E6B"),
+            bgBottom = Color.parseColor("#040714"),
             idleLine = Color.parseColor("#818CF8"),
             connectedLine = Color.parseColor("#22D3EE"),
             solvedLine = Color.parseColor("#34D399"),
             idleCore = Color.parseColor("#E0E7FF"),
+            ambientColor = Color.parseColor("#E2E8F0"),
             accentHex = "#22D3EE"
         ),
         LoopTheme(
-            name = "شفق ليلي",
-            bgTop = Color.parseColor("#0C3B3E"),
-            bgBottom = Color.parseColor("#041114"),
+            name = "شفق",
+            bgTop = Color.parseColor("#0F6660"),
+            bgBottom = Color.parseColor("#031917"),
             idleLine = Color.parseColor("#38BDF8"),
             connectedLine = Color.parseColor("#4ADE80"),
             solvedLine = Color.parseColor("#A3E635"),
-            idleCore = Color.parseColor("#E0F2FE"),
-            accentHex = "#4ADE80"
+            idleCore = Color.parseColor("#DCFCE7"),
+            ambientColor = Color.parseColor("#86EFAC"),
+            accentHex = "#4ADE80",
+            hasAurora = true
         ),
         LoopTheme(
-            name = "غروب هادئ",
-            bgTop = Color.parseColor("#431B3F"),
-            bgBottom = Color.parseColor("#110716"),
+            name = "غروب",
+            bgTop = Color.parseColor("#7A284E"),
+            bgBottom = Color.parseColor("#1F0A19"),
             idleLine = Color.parseColor("#F472B6"),
             connectedLine = Color.parseColor("#FB923C"),
             solvedLine = Color.parseColor("#FACC15"),
-            idleCore = Color.parseColor("#FCE7F3"),
+            idleCore = Color.parseColor("#FEF3C7"),
+            ambientColor = Color.parseColor("#FDBA74"),
             accentHex = "#FB923C"
+        ),
+        LoopTheme(
+            name = "جليد",
+            bgTop = Color.parseColor("#1E5288"),
+            bgBottom = Color.parseColor("#0B2038"),
+            idleLine = Color.parseColor("#93C5FD"),
+            connectedLine = Color.parseColor("#67E8F9"),
+            solvedLine = Color.parseColor("#FFFFFF"),
+            idleCore = Color.parseColor("#F0F9FF"),
+            ambientColor = Color.parseColor("#FFFFFF"),
+            accentHex = "#67E8F9",
+            snowFall = true
+        ),
+        LoopTheme(
+            name = "نهاري",
+            bgTop = Color.parseColor("#F8FAFC"),
+            bgBottom = Color.parseColor("#CBD5E1"),
+            idleLine = Color.parseColor("#4F46E5"),
+            connectedLine = Color.parseColor("#0891B2"),
+            solvedLine = Color.parseColor("#059669"),
+            idleCore = Color.parseColor("#312E81"),
+            ambientColor = Color.parseColor("#64748B"),
+            accentHex = "#4F46E5",
+            isLight = true
         )
     )
 }
@@ -81,6 +115,10 @@ class MainActivity : Activity() {
     private lateinit var gameView: LoopGameView
     private lateinit var levelText: TextView
     private lateinit var movesText: TextView
+    private lateinit var hintText: TextView
+    private lateinit var restartBtn: Button
+    private lateinit var settingsBtn: Button
+    private lateinit var rootFrame: FrameLayout
     private lateinit var winBanner: LinearLayout
     private lateinit var settingsOverlay: FrameLayout
 
@@ -92,13 +130,11 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        window.statusBarColor = Color.parseColor("#050814")
-        window.navigationBarColor = Color.parseColor("#050814")
 
         val prefs = getSharedPreferences("neon_loop_prefs", Context.MODE_PRIVATE)
         level = prefs.getInt("level", 1)
         themeIndex = prefs.getInt("theme", 0).coerceIn(0, Themes.ALL.lastIndex)
-        musicTrack = prefs.getInt("music_track", 0).coerceIn(0, 2)
+        musicTrack = prefs.getInt("music_track", 0).coerceIn(0, 5)
 
         sound = SoundEngine().apply {
             musicEnabled = prefs.getBoolean("music", true)
@@ -106,8 +142,9 @@ class MainActivity : Activity() {
             musicTrack = this@MainActivity.musicTrack
         }
 
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(Themes.ALL[themeIndex].bgBottom)
+        val currentTheme = Themes.ALL[themeIndex]
+        rootFrame = FrameLayout(this).apply {
+            setBackgroundColor(currentTheme.bgBottom)
         }
 
         val mainCol = LinearLayout(this).apply {
@@ -115,7 +152,7 @@ class MainActivity : Activity() {
             layoutParams = FrameLayout.LayoutParams(-1, -1)
         }
 
-        // === الشريط العلوي البسيط والنظيف ===
+        // === الشريط العلوي ===
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -130,18 +167,15 @@ class MainActivity : Activity() {
             text = "المرحلة $level"
             textSize = 23f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
         }
         movesText = TextView(this).apply {
             text = "النقرات: 0"
             textSize = 13f
-            setTextColor(Color.parseColor("#94A3B8"))
         }
         infoCol.addView(levelText)
         infoCol.addView(movesText)
 
-        // زر الإعادة: يعيد نفس المرحلة بالضبط!
-        val restartBtn = makeTopBtn("↻") {
+        restartBtn = makeTopBtn("↻") {
             moves = 0
             movesText.text = "النقرات: 0"
             winBanner.visibility = View.GONE
@@ -149,8 +183,7 @@ class MainActivity : Activity() {
             sound.playTap()
         }
 
-        // زر الإعدادات
-        val settingsBtn = makeTopBtn("⚙") {
+        settingsBtn = makeTopBtn("⚙") {
             settingsOverlay.visibility = View.VISIBLE
             settingsOverlay.alpha = 0f
             settingsOverlay.animate().alpha(1f).setDuration(180).start()
@@ -162,9 +195,9 @@ class MainActivity : Activity() {
         header.addView(settingsBtn)
         mainCol.addView(header)
 
-        // === ساحة اللعب (مفتوحة بالكامل بدون مربعات) ===
+        // === ساحة اللعب ===
         gameView = LoopGameView(this,
-            initialTheme = Themes.ALL[themeIndex],
+            initialTheme = currentTheme,
             onMove = { improved ->
                 moves++
                 movesText.text = "النقرات: $moves"
@@ -183,15 +216,14 @@ class MainActivity : Activity() {
         }
         mainCol.addView(gameView)
 
-        val hint = TextView(this).apply {
+        hintText = TextView(this).apply {
             text = "المس القطع لتدويرها وتكوين حلقات مضيئة مكتملة"
             textSize = 12.5f
-            setTextColor(Color.parseColor("#7C8AA5"))
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(4), dp(16), dp(22))
         }
-        mainCol.addView(hint)
-        root.addView(mainCol)
+        mainCol.addView(hintText)
+        rootFrame.addView(mainCol)
 
         // === بطاقة الفوز ===
         winBanner = LinearLayout(this).apply {
@@ -206,7 +238,6 @@ class MainActivity : Activity() {
             setPadding(dp(28), dp(26), dp(28), dp(24))
             layoutParams = FrameLayout.LayoutParams(dp(290), -2, Gravity.CENTER)
         }
-
         winBanner.addView(TextView(this).apply {
             text = "اكتملت الحلقة! ✨"
             textSize = 22f
@@ -215,7 +246,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         })
         winBanner.addView(TextView(this).apply {
-            text = "إحساس رائع — لننتقل للمرحلة التالية"
+            text = "عمل رائع — لننتقل للمرحلة التالية"
             textSize = 13f
             setTextColor(Color.parseColor("#CBD5E1"))
             gravity = Gravity.CENTER
@@ -248,19 +279,47 @@ class MainActivity : Activity() {
                 sound.playTap()
             }
         })
-        root.addView(winBanner)
+        rootFrame.addView(winBanner)
 
-        // === نافذة الإعدادات (الموسيقى + الثيمات + الأصوات) ===
-        settingsOverlay = buildSettingsOverlay(prefs, root)
-        root.addView(settingsOverlay)
+        // === نافذة الإعدادات ===
+        settingsOverlay = buildSettingsOverlay(prefs)
+        rootFrame.addView(settingsOverlay)
 
-        setContentView(root)
+        applyThemeToChrome(currentTheme)
+        setContentView(rootFrame)
         gameView.startLevel(level)
     }
 
-    private fun buildSettingsOverlay(prefs: android.content.SharedPreferences, root: FrameLayout): FrameLayout {
+    private fun applyThemeToChrome(theme: LoopTheme) {
+        rootFrame.setBackgroundColor(theme.bgBottom)
+        window.statusBarColor = theme.bgTop
+        window.navigationBarColor = theme.bgBottom
+
+        val mainTextColor = if (theme.isLight) Color.parseColor("#0F172A") else Color.WHITE
+        val subTextColor = if (theme.isLight) Color.parseColor("#475569") else Color.parseColor("#94A3B8")
+        levelText.setTextColor(mainTextColor)
+        movesText.setTextColor(subTextColor)
+        hintText.setTextColor(subTextColor)
+
+        val btnFill = if (theme.isLight) "#E2E8F0" else "#1E293B"
+        val btnStroke = if (theme.isLight) "#94A3B8" else "#334155"
+        listOf(restartBtn, settingsBtn).forEach { b ->
+            b.setTextColor(mainTextColor)
+            b.background = RippleDrawable(
+                ColorStateList.valueOf(Color.parseColor("#44FFFFFF")),
+                GradientDrawable().apply {
+                    setColor(Color.parseColor(btnFill))
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), Color.parseColor(btnStroke))
+                },
+                null
+            )
+        }
+    }
+
+    private fun buildSettingsOverlay(prefs: android.content.SharedPreferences): FrameLayout {
         val overlay = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#B8000000"))
+            setBackgroundColor(Color.parseColor("#C2000000"))
             visibility = View.GONE
             isClickable = true
             setOnClickListener { visibility = View.GONE }
@@ -274,8 +333,8 @@ class MainActivity : Activity() {
                 cornerRadius = dp(26).toFloat()
                 setStroke(dp(1), Color.parseColor("#334155"))
             }
-            setPadding(dp(22), dp(22), dp(22), dp(20))
-            layoutParams = FrameLayout.LayoutParams(dp(320), -2, Gravity.CENTER)
+            setPadding(dp(20), dp(20), dp(20), dp(18))
+            layoutParams = FrameLayout.LayoutParams(dp(332), -2, Gravity.CENTER)
         }
 
         card.addView(TextView(this).apply {
@@ -284,35 +343,60 @@ class MainActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(16))
+            setPadding(0, 0, 0, dp(12))
         })
 
-        // 1. اختيار الموسيقى (3 أنواع)
-        card.addView(sectionLabel("الموسيقى الهادئة"))
-        val musicNames = listOf("الفضاء العميق", "ضوء القمر", "أفق الفجر")
+        // 1. اختيار الموسيقى (6 أنواع في شبكة 2×3)
+        card.addView(sectionLabel("الموسيقى الفضائية"))
+        val musicNames = listOf(
+            "الفضاء العميق", "ضوء القمر",
+            "أفق الفجر", "السديم البنفسجي",
+            "مطر النجوم", "صمت المدار"
+        )
         val musicBtns = mutableListOf<Button>()
-        val musicRow = LinearLayout(this).apply {
+        val musicGrid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
         }
-        musicNames.forEachIndexed { idx, name ->
-            val btn = makeChoiceBtn(name, sound.musicEnabled && musicTrack == idx) {
-                musicTrack = idx
-                sound.musicEnabled = true
-                sound.musicTrack = idx
-                prefs.edit().putBoolean("music", true).putInt("music_track", idx).apply()
-                musicBtns.forEachIndexed { i, b -> styleChoiceBtn(b, i == idx) }
-                sound.playTap()
+        var idx = 0
+        while (idx < musicNames.size) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
             }
-            musicBtns.add(btn)
-            musicRow.addView(btn)
+            for (c in 0 until 2) {
+                val trackIdx = idx
+                val btn = Button(this).apply {
+                    text = musicNames[trackIdx]
+                    textSize = 12.5f
+                    isAllCaps = false
+                    typeface = Typeface.DEFAULT_BOLD
+                    layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                        setMargins(dp(3), 0, dp(3), 0)
+                    }
+                    styleChoiceBtn(this, sound.musicEnabled && musicTrack == trackIdx)
+                    setOnClickListener {
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        musicTrack = trackIdx
+                        sound.musicEnabled = true
+                        sound.musicTrack = trackIdx
+                        prefs.edit().putBoolean("music", true).putInt("music_track", trackIdx).apply()
+                        musicBtns.forEachIndexed { i, b -> styleChoiceBtn(b, i == trackIdx) }
+                        sound.playTap()
+                    }
+                }
+                musicBtns.add(btn)
+                row.addView(btn)
+                idx++
+            }
+            musicGrid.addView(row)
         }
-        card.addView(musicRow)
+        card.addView(musicGrid)
 
-        // أزرار تشغيل/كتم الموسيقى والمؤثرات
+        // تشغيل / كتم الموسيقى والمؤثرات
         val toggleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
         }
         val musicMuteBtn = makeToggleBtn(if (sound.musicEnabled) "الموسيقى: شغّالة" else "الموسيقى: صامت") { b ->
             sound.musicEnabled = !sound.musicEnabled
@@ -329,40 +413,39 @@ class MainActivity : Activity() {
         toggleRow.addView(sfxMuteBtn)
         card.addView(toggleRow)
 
-        // 2. اختيار الثيم (3 خلفيات)
+        // 2. اختيار الثيم (5 ثيمات مختلفة جذرياً)
         card.addView(sectionLabel("ثيم الخلفية"))
         val themeBtns = mutableListOf<Button>()
         val themeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }
         }
-        Themes.ALL.forEachIndexed { idx, theme ->
+        Themes.ALL.forEachIndexed { tIdx, theme ->
             val btn = Button(this).apply {
                 text = theme.name
-                textSize = 12f
+                textSize = 11.5f
                 typeface = Typeface.DEFAULT_BOLD
                 isAllCaps = false
-                setTextColor(Color.WHITE)
+                setTextColor(if (theme.isLight) Color.parseColor("#0F172A") else Color.WHITE)
                 layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-                    setMargins(dp(3), 0, dp(3), 0)
+                    setMargins(dp(2), 0, dp(2), 0)
                 }
                 setOnClickListener {
                     performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    themeIndex = idx
-                    prefs.edit().putInt("theme", idx).apply()
-                    root.setBackgroundColor(Themes.ALL[idx].bgBottom)
-                    gameView.setTheme(Themes.ALL[idx])
-                    themeBtns.forEachIndexed { i, b -> styleThemeBtn(b, Themes.ALL[i], i == idx) }
+                    themeIndex = tIdx
+                    prefs.edit().putInt("theme", tIdx).apply()
+                    applyThemeToChrome(Themes.ALL[tIdx])
+                    gameView.setTheme(Themes.ALL[tIdx])
+                    themeBtns.forEachIndexed { i, b -> styleThemeBtn(b, Themes.ALL[i], i == tIdx) }
                     sound.playTap()
                 }
             }
-            styleThemeBtn(btn, theme, idx == themeIndex)
+            styleThemeBtn(btn, theme, tIdx == themeIndex)
             themeBtns.add(btn)
             themeRow.addView(btn)
         }
         card.addView(themeRow)
 
-        // زر إغلاق
         card.addView(Button(this).apply {
             text = "تم"
             textSize = 15f
@@ -373,7 +456,7 @@ class MainActivity : Activity() {
                 setColor(Color.parseColor("#4F46E5"))
                 cornerRadius = dp(14).toFloat()
             }
-            layoutParams = LinearLayout.LayoutParams(-1, dp(46))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(44))
             setOnClickListener {
                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                 overlay.visibility = View.GONE
@@ -389,22 +472,7 @@ class MainActivity : Activity() {
         textSize = 13f
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(Color.parseColor("#94A3B8"))
-        setPadding(0, 0, 0, dp(8))
-    }
-
-    private fun makeChoiceBtn(label: String, selected: Boolean, onClick: () -> Unit): Button {
-        return Button(this).apply {
-            text = label
-            textSize = 14f
-            isAllCaps = false
-            typeface = Typeface.DEFAULT_BOLD
-            layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(6) }
-            styleChoiceBtn(this, selected)
-            setOnClickListener {
-                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                onClick()
-            }
-        }
+        setPadding(0, 0, 0, dp(6))
     }
 
     private fun styleChoiceBtn(btn: Button, selected: Boolean) {
@@ -420,14 +488,14 @@ class MainActivity : Activity() {
         btn.background = GradientDrawable().apply {
             setColor(theme.bgTop)
             cornerRadius = dp(12).toFloat()
-            setStroke(dp(if (selected) 2 else 1), Color.parseColor(if (selected) theme.accentHex else "#334155"))
+            setStroke(dp(if (selected) 3 else 1), Color.parseColor(if (selected) theme.accentHex else "#475569"))
         }
     }
 
     private fun makeToggleBtn(label: String, onClick: (Button) -> Unit): Button {
         return Button(this).apply {
             text = label
-            textSize = 12f
+            textSize = 11.5f
             isAllCaps = false
             setTextColor(Color.parseColor("#CBD5E1"))
             background = GradientDrawable().apply {
@@ -435,7 +503,7 @@ class MainActivity : Activity() {
                 cornerRadius = dp(12).toFloat()
                 setStroke(dp(1), Color.parseColor("#334155"))
             }
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
                 setMargins(dp(3), 0, dp(3), 0)
             }
             setOnClickListener {
@@ -467,16 +535,6 @@ class MainActivity : Activity() {
             text = label
             textSize = 19f
             isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = RippleDrawable(
-                ColorStateList.valueOf(Color.parseColor("#44FFFFFF")),
-                GradientDrawable().apply {
-                    setColor(Color.parseColor("#182238"))
-                    cornerRadius = dp(14).toFloat()
-                    setStroke(dp(1), Color.parseColor("#2E3F63"))
-                },
-                null
-            )
             layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply {
                 marginStart = dp(8)
             }
@@ -510,6 +568,7 @@ class LoopGameView(
         var radius: Float,
         var maxRadius: Float,
         var life: Float,
+        var maxLife: Float,
         var color: Int
     )
 
@@ -527,7 +586,7 @@ class LoopGameView(
     private data class AmbientDot(
         var x: Float,
         var y: Float,
-        var vy: Float,
+        var speed: Float,
         var radius: Float,
         var baseAlpha: Int,
         var phase: Float
@@ -550,6 +609,7 @@ class LoopGameView(
     private val tmpPath = Path()
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val auroraPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val lineGlowOuter = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -578,14 +638,14 @@ class LoopGameView(
 
     init {
         isClickable = true
-        for (i in 0 until 42) {
+        for (i in 0 until 48) {
             ambientDots.add(
                 AmbientDot(
                     x = Random.nextFloat(),
                     y = Random.nextFloat(),
-                    vy = 0.004f + Random.nextFloat() * 0.011f,
-                    radius = 1.6f + Random.nextFloat() * 3.8f,
-                    baseAlpha = 35 + Random.nextInt(95),
+                    speed = 0.008f + Random.nextFloat() * 0.020f,
+                    radius = 2f + Random.nextFloat() * 4.5f,
+                    baseAlpha = 45 + Random.nextInt(120),
                     phase = Random.nextFloat() * 6.28f
                 )
             )
@@ -598,7 +658,6 @@ class LoopGameView(
         invalidate()
     }
 
-    // صعوبة تتدرج كل 10 مراحل + بذرة ثابتة حتى لا تتغير المرحلة عند الإعادة
     fun startLevel(level: Int) {
         val size = when {
             level <= 10 -> 3
@@ -647,7 +706,6 @@ class LoopGameView(
             }
         }
 
-        // تأكد أنها لا تبدأ محلولة
         if (checkSolved()) {
             for (r in 0 until rows) {
                 var rotated = false
@@ -674,7 +732,6 @@ class LoopGameView(
         invalidate()
     }
 
-    // إعادة نفس المرحلة بالضبط إلى حالتها الابتدائية
     fun restartCurrentLevel() {
         solved = false
         ripples.clear()
@@ -703,9 +760,14 @@ class LoopGameView(
 
     private fun rebuildBgShader() {
         if (width <= 0 || height <= 0) return
-        bgPaint.shader = RadialGradient(
-            width * 0.5f, height * 0.42f, min(width, height) * 0.85f,
+        bgPaint.shader = LinearGradient(
+            0f, 0f, 0f, height.toFloat(),
             theme.bgTop, theme.bgBottom, Shader.TileMode.CLAMP
+        )
+        auroraPaint.shader = RadialGradient(
+            width * 0.5f, height * 0.30f, min(width, height) * 0.72f,
+            Color.argb(if (theme.hasAurora) 95 else 55, Color.red(theme.connectedLine), Color.green(theme.connectedLine), Color.blue(theme.connectedLine)),
+            Color.TRANSPARENT, Shader.TileMode.CLAMP
         )
     }
 
@@ -725,7 +787,7 @@ class LoopGameView(
                     performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     tile.rot = (tile.rot + 1) % 4
                     tile.targetAngle += 90f
-                    tile.scalePop = 1.14f
+                    tile.scalePop = 1.15f
 
                     val nowPairs = countConnectedPairs()
                     val improved = nowPairs > prevConnectedPairs
@@ -735,7 +797,7 @@ class LoopGameView(
                     val cy = startY + (r + 0.5f) * cellSize
                     val fxColor = if (improved) theme.connectedLine else theme.idleLine
 
-                    ripples.add(RippleRing(cx, cy, cellSize * 0.12f, cellSize * 0.72f, 0.42f, fxColor))
+                    ripples.add(RippleRing(cx, cy, cellSize * 0.12f, cellSize * 0.78f, 0.44f, 0.44f, fxColor))
                     spawnTapSparks(cx, cy, fxColor, if (improved) 14 else 7)
                     onMove(improved)
 
@@ -808,8 +870,8 @@ class LoopGameView(
     private fun spawnWinBurst() {
         val cx = width / 2f
         val cy = height / 2f
-        ripples.add(RippleRing(cx, cy, 24f, min(width, height) * 0.65f, 0.9f, theme.solvedLine))
-        val colors = intArrayOf(theme.solvedLine, theme.connectedLine, theme.idleLine, Color.WHITE)
+        ripples.add(RippleRing(cx, cy, 24f, min(width, height) * 0.7f, 0.9f, 0.9f, theme.solvedLine))
+        val colors = intArrayOf(theme.solvedLine, theme.connectedLine, theme.idleLine, if (theme.isLight) Color.parseColor("#0F172A") else Color.WHITE)
         for (i in 0 until 60) {
             val ang = Random.nextDouble(0.0, 2.0 * PI)
             val spd = 160f + Random.nextFloat() * 420f
@@ -827,19 +889,30 @@ class LoopGameView(
         lastFrameNanos = now
         elapsedSec += dt
 
-        // 1. خلفية الثيم الفضائية
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+        if (!theme.isLight) {
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), auroraPaint)
+        }
 
-        // 2. نجوم / جزيئات متلألئة في الخلفية
+        val ac = theme.ambientColor
         for (d in ambientDots) {
-            d.y -= d.vy * dt
-            if (d.y < -0.04f) {
-                d.y = 1.04f
-                d.x = Random.nextFloat()
+            if (theme.snowFall) {
+                d.y += d.speed * dt * 1.4f
+                d.x += sin(elapsedSec + d.phase) * 0.0008f
+                if (d.y > 1.04f) {
+                    d.y = -0.04f
+                    d.x = Random.nextFloat()
+                }
+            } else {
+                d.y -= d.speed * dt
+                if (d.y < -0.04f) {
+                    d.y = 1.04f
+                    d.x = Random.nextFloat()
+                }
             }
-            val twinkle = (0.55f + 0.45f * sin(elapsedSec * 1.8f + d.phase))
-            val a = (d.baseAlpha * twinkle).toInt().coerceIn(0, 255)
-            particlePaint.color = Color.argb(a, 226, 232, 240)
+            val twinkle = 0.55f + 0.45f * sin(elapsedSec * 1.9f + d.phase)
+            val a = (d.baseAlpha * twinkle * (if (theme.isLight) 0.35f else 1f)).toInt().coerceIn(0, 255)
+            particlePaint.color = Color.argb(a, Color.red(ac), Color.green(ac), Color.blue(ac))
             canvas.drawCircle(d.x * width, d.y * height, d.radius, particlePaint)
         }
 
@@ -849,7 +922,6 @@ class LoopGameView(
         lineGlowMid.strokeWidth = coreW * 1.75f
         lineCore.strokeWidth = coreW
 
-        // 3. رسم الخطوط المضيئة حرة في الفضاء بدون أي مربعات!
         for (r in 0 until rows) {
             for (c in 0 until cols) {
                 val tile = grid[r][c]
@@ -858,7 +930,6 @@ class LoopGameView(
                 val cx = startX + c * cellSize + half
                 val cy = startY + r * cellSize + half
 
-                // دوران سلس ومرن
                 val diff = tile.targetAngle - tile.displayAngle
                 if (abs(diff) > 0.35f) {
                     tile.displayAngle += diff * min(1f, dt * 15f)
@@ -866,7 +937,6 @@ class LoopGameView(
                     tile.displayAngle = tile.targetAngle
                 }
 
-                // نبضة تكبير خفيفة عند اللمس
                 if (tile.scalePop > 1.002f) {
                     tile.scalePop += (1f - tile.scalePop) * min(1f, dt * 13f)
                 } else {
@@ -880,9 +950,15 @@ class LoopGameView(
                     else -> theme.idleLine
                 }
 
-                lineGlowOuter.color = Color.argb(if (solved || connected) 62 else 42, Color.red(mainColor), Color.green(mainColor), Color.blue(mainColor))
-                lineGlowMid.color = Color.argb(if (solved || connected) 128 else 88, Color.red(mainColor), Color.green(mainColor), Color.blue(mainColor))
-                lineCore.color = if (solved || connected) Color.WHITE else theme.idleCore
+                val outerA = if (theme.isLight) 38 else if (solved || connected) 68 else 46
+                val midA = if (theme.isLight) 90 else if (solved || connected) 135 else 92
+                lineGlowOuter.color = Color.argb(outerA, Color.red(mainColor), Color.green(mainColor), Color.blue(mainColor))
+                lineGlowMid.color = Color.argb(midA, Color.red(mainColor), Color.green(mainColor), Color.blue(mainColor))
+                lineCore.color = when {
+                    theme.isLight -> mainColor
+                    solved || connected -> Color.WHITE
+                    else -> theme.idleCore
+                }
 
                 canvas.save()
                 canvas.translate(cx, cy)
@@ -893,7 +969,6 @@ class LoopGameView(
             }
         }
 
-        // 4. موجات اللمس المتسعة (Ripples)
         val rIter = ripples.iterator()
         while (rIter.hasNext()) {
             val rp = rIter.next()
@@ -901,7 +976,7 @@ class LoopGameView(
             if (rp.life <= 0f) {
                 rIter.remove()
             } else {
-                val p = 1f - (rp.life / 0.42f).coerceIn(0f, 1f)
+                val p = 1f - (rp.life / rp.maxLife).coerceIn(0f, 1f)
                 val rad = rp.radius + (rp.maxRadius - rp.radius) * p
                 ripplePaint.strokeWidth = 6f * (1f - p).coerceAtLeast(0.15f)
                 ripplePaint.color = Color.argb((190 * (1f - p)).toInt().coerceIn(0, 255), Color.red(rp.color), Color.green(rp.color), Color.blue(rp.color))
@@ -909,7 +984,6 @@ class LoopGameView(
             }
         }
 
-        // 5. شرارات اللمس وجزيئات الفوز
         val pIter = particles.iterator()
         while (pIter.hasNext()) {
             val pt = pIter.next()
@@ -960,3 +1034,4 @@ class LoopGameView(
         }
     }
 }
+```
