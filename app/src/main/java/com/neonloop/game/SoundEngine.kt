@@ -1,3 +1,4 @@
+```kotlin
 package com.neonloop.game
 
 import android.media.AudioAttributes
@@ -90,7 +91,7 @@ class SoundEngine {
                 doubleArrayOf(65.41, 130.81, 164.81, 196.00),
                 doubleArrayOf(82.41, 123.47, 164.81, 196.00)
             )
-            // 5. صمت المدار (Open Fifth Drone عميق وهادئ جداً)
+            // 5. صمت المدار (Open Fifth Drone)
             5 -> arrayOf(
                 doubleArrayOf(55.00, 82.41, 110.00, 164.81),
                 doubleArrayOf(49.00, 73.42, 110.00, 146.83),
@@ -177,8 +178,8 @@ class SoundEngine {
                 }
                 val airCutoff = if (selected == 4) 0.045 else 0.015
                 val airGain = when (selected) {
-                    4 -> 0.19 // مطر ناعم مفلتر
-                    0 -> 0.09 // هواء كوني خفيف
+                    4 -> 0.19
+                    0 -> 0.09
                     3 -> 0.07
                     else -> 0.04
                 }
@@ -334,3 +335,4 @@ class SoundEngine {
         }
     }
 }
+```
