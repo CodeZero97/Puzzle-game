@@ -1,4 +1,3 @@
-```kotlin
 package com.neonloop.game
 
 import android.app.Activity
@@ -1034,4 +1033,3 @@ class LoopGameView(
         }
     }
 }
-```
